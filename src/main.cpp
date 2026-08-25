@@ -78,8 +78,8 @@ void setup() {
     debug_message("Manually woken up.");
   } else {
     // Check for wait interval to ensure its the right time to actually run
-    // Check for updates, update partially if small, full refresh if big
     debug_message("Automatically woken up.");
+    // Check for updates, update partially if small, full refresh if big
   }
 }
 
