@@ -1,5 +1,8 @@
 #include <Arduino.h>
 #include <iostream>
+#include <SPI.h>
+#include <SD.h>
+#include "FS.h"
 
 // Debug Mode
 #define DEBUG true
@@ -33,6 +36,18 @@ const int shutdownFlag = 3000; // 3 Seconds
 void shutdown(bool clean); // Clean determines if immediate or proper
 void restart(bool clean); // Cleanly restart or quickly restart
 
+// SD Card Management
+#define SD_Clock = A3
+
+int wait_time;
+int time_waited;
+bool standby;
+bool shipping;
+
+void parse_line(String line);
+void check_settings();
+void write_settings();
+
 // Utility
 const int delay_interval = 500; // Time to wait per check interval
 
@@ -42,7 +57,7 @@ void debug_message();
 void setup() {
   if (DEBUG) {
     Serial.begin(115200);
-    delay(20);
+    while (!Serial);
   } // No serial is going to be opened if we are in release mode
 
   pinMode(BUTTONS, INPUT_PULLUP);
@@ -158,5 +173,43 @@ bool checkReading(float target, int reading, int offset, int num) {
     return true;
   } else {
     return false;
+  }
+}
+
+void parse_line(String line) {
+  line.replace(" ", "");
+  line.replace("\r", "");
+  line.replace("\n", "");
+
+  if (line.length() == 0 || line.startsWith("//")) {
+    return;
+  }
+
+  int equals_index = line.indexOf('=');
+  if (equals_index == -1) return;
+
+  String key_part = line.substring(0, equals_index);
+  String value_part = line.substring(equals_index + 1);
+
+  if (key_part.endsWith("wait_time")) {
+    wait_time = value_part.toInt(); // In minutes
+  } else if (key_part.endsWith("time_waited")) {
+    time_waited = value_part.toInt(); // Elapsed time in minutes
+  } else if (key_part.endsWith("standby") || key_part.endsWith("shipping")) {
+    value_part.toLowerCase();
+
+    if (value_part == "true" || value_part == "1") {
+      if (key_part.endsWith("standby")) {
+        standby = true;
+      } else {
+        standby = false;
+      }
+
+      if (key_part.endsWith("shipping")) {
+        shipping = true;
+      } else {
+        shipping = false;
+      }
+    }
   }
 }
