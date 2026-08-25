@@ -125,7 +125,7 @@ void restart(bool clean) {
   if (clean) {
     // switch to restart screen
   }
-  // start actually restarting
+  esp_restart();
 }
 
 int buttonHandling(int flags) {
