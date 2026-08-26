@@ -30,19 +30,21 @@ bool checkReading(float target, int reading, int offset, int num);
 int buttonHandling(int flags);
 
 // Power Handling
-bool manualWake;
+bool manual_wake;
 const int shutdownFlag = 3000; // 3 Seconds
+bool wake = false;
 
 void shutdown(bool clean); // Clean determines if immediate or proper
 void restart(bool clean); // Cleanly restart or quickly restart
 
 // SD Card Management
-#define SD_Clock = A3
+#define SD_CLOCK D3
 
 int wait_time;
 int time_waited;
 bool standby;
 bool shipping;
+bool sd_init;
 
 void parse_line(String line);
 void check_settings();
@@ -50,6 +52,7 @@ void write_settings();
 
 // Utility
 const int delay_interval = 500; // Time to wait per check interval
+int mode = 1; // 1: Standard, 2: Setup, 3: User (stays awake longer)
 
 bool held_button(float button, int offset, int num, int flag);
 void debug_message();
@@ -60,13 +63,21 @@ void setup() {
     while (!Serial);
   } // No serial is going to be opened if we are in release mode
 
+  if (!SD.begin(SD_CLOCK)) {
+    sd_init = false;
+  } else {
+    sd_init = true;
+  }
+
   pinMode(BUTTONS, INPUT_PULLUP);
 
+  check_settings(); // Get current settings
   int button_reading = analogRead(BUTTONS);
   bool pwr_button = checkReading(button_SW6, button_reading, button_offset_ctrl, 6);
   bool rst_button = checkReading(button_SW5, button_reading, button_offset_ctrl, 5);
 
-  if (rst_button) {
+  // reset button does nothing when in "shipping" state.
+  if (rst_button || !shipping) {
     bool held = held_button(button_SW5, button_offset_ctrl, 5, 2000); // Check if button was held for more than 2 seconds (2000ms)
     if (held) {
       restart(false); // Restart immediately
@@ -78,23 +89,52 @@ void setup() {
   if (pwr_button) {
     bool held = held_button(button_SW6, button_offset_ctrl, 6, 3000); // Check if button was held for more than 3 seconds (3000ms)
     if (held) {
-      debug_message("Shut down command recieved.");
+      if (standby) {
+        debug_message("Shut down command recieved.");
+        standby = false; // Update shutdown state
+        write_settings(); // Update settings before shutting down
+        shutdown(true); // Cleanly shutdown, no reason to immediately shutdown here.
+      } else {
+        debug_message("Turn on command recieved");
+        standby = true;
 
-      shutdown(true); // Cleanly shutdown, no reason to immediately shutdown here.
+        if (shipping) {
+          // Product turned on for the first time
+          shipping = false;
+          wait_time = 10;
+          time_waited = 0;
+          mode = 2; // Change our operating mode to setup
+        }
+
+        write_settings(); // Update these new settings
+        wake = true; // Use pre-existing function setup to update screen to actual content
+      }
     } else {
-      manualWake = true;
+      manual_wake = true;
     }
   } else {
-    manualWake = false;
+    manual_wake = false;
   }
 
-  if (manualWake) {
+  if (manual_wake) {
     // Update immediately (full refresh if no changes, so its clear to the user that it heard the input)
     debug_message("Manually woken up.");
+    wake = true;
+    mode = 3;
   } else {
     // Check for wait interval to ensure its the right time to actually run
     debug_message("Automatically woken up.");
-    // Check for updates, update partially if small, full refresh if big
+    time_waited += 10; // TPL5110 chip hardcoded to 10 minutes
+    if (time_waited > wait_time) {
+      time_waited = 0; // reset wait timer
+      wake = true;
+      mode = 1;
+    }
+  }
+
+  if (!wake) {
+    debug_message("Not waking up.");
+    // sleep code
   }
 }
 
@@ -173,6 +213,52 @@ bool checkReading(float target, int reading, int offset, int num) {
     return true;
   } else {
     return false;
+  }
+}
+
+void check_settings() {
+  if (!sd_init) {
+    debug_message("SD Card not initialized!");
+    return;
+  }
+
+  File config_file = SD.open("/settings.dat");
+
+  if (!config_file) {
+    debug_message("Failed to open settings!");
+  } else {
+    while (config_file.available()) {
+      String line = config_file.readStringUntil('\n');
+      parse_line(line);
+    }
+    config_file.close();
+
+    debug_message("Updated settings!");
+  }
+}
+
+void write_settings() {
+  if (!sd_init) {
+    debug_message("SD Card not initialized!");
+    return;
+  }
+
+  File config_file = SD.open("/settings.dat", FILE_WRITE);
+
+  if (!config_file) {
+    debug_message("Failed to write settings!");
+  } else {
+    config_file.print("int wait_time = ");
+    config_file.println(wait_time);
+
+    config_file.print("float time_waited = ");
+    config_file.println(time_waited);
+
+    config_file.print("bool standby = ");
+    config_file.println(standby ? "true" : "false");
+
+    config_file.print("bool shipping = ");
+    config_file.println(shipping ? "true" : "false");
   }
 }
 
