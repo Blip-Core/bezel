@@ -134,6 +134,10 @@ void setup() {
       time_waited = 0; // reset wait timer
       wake = true;
       mode = 1;
+      if (shipping) {
+        // refresh here (We waited 6 whole months for this)
+        finish(true);
+      }
     }
   }
 
