@@ -173,6 +173,7 @@ void loop() {
     if (mode == 3) {
       // Mode 3 is normal user wake up, so we actually want to sleep now
       finish(true);
+      // Delay stuff isnt changed as this is a user timeout, it would stay the same since the TPL chip would be waiting
     }
     // Tablet wont turn off in mode 2 (setup)
   }
@@ -194,6 +195,7 @@ void finish(bool clean) {
 
 void debug_message(String message) {
   if (DEBUG) {
+    // Having the String message took way longer than I care to admit :/
     Serial.println(message);
   }
 }
@@ -206,6 +208,7 @@ bool held_button(float button, int offset, int num, int flag) {
     heldFor += delay_interval;
 
     checkReading(button, analogRead(BUTTONS), offset, num);
+    // Lets us accurately determine how long the button was actually pressed for
   }
 
   debug_message("Button #" + String(num) + " held for " + String(heldFor) + " seconds.");
@@ -231,7 +234,7 @@ void restart(bool clean) {
   if (clean) {
     // switch to restart screen
   }
-  esp_restart();
+  esp_restart(); // Standard function to restart chip
 }
 
 int buttonHandling(int flags = 0) {
@@ -246,12 +249,14 @@ int buttonHandling(int flags = 0) {
   checkReading(button_SW4, reading, button_offset_norm, 4);
   checkReading(button_SW5, reading, button_offset_ctrl, 5);
   checkReading(button_SW6, reading, button_offset_ctrl, 6);
+  // Get readings from every single button one at a time
 
   if (button_pressed_last != button_pressed) {
     if (button_pressed != 0) {
       return button_pressed;
     } else {
       return -button_pressed_last;
+      // Inverse button indicates to rest of program that it was released
     }
   }
   return button_pressed;
