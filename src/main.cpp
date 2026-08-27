@@ -27,7 +27,7 @@ int button_pressed = 0;
 int button_pressed_last = 0;
 
 bool checkReading(float target, int reading, int offset, int num);
-int buttonHandling(int flags);
+int buttonHandling(int flags = 0);
 
 // Power Handling
 bool manual_wake;
@@ -237,7 +237,7 @@ void restart(bool clean) {
   esp_restart(); // Standard function to restart chip
 }
 
-int buttonHandling(int flags = 0) {
+int buttonHandling(int flags) {
   int reading = analogRead(BUTTONS);
 
   debug_message(">button_val:" + String(reading));
