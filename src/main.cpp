@@ -36,9 +36,11 @@ const int restart_flag = 2000; // 2 Seconds
 bool wake = false;
 int timeout_delay = 10000; // 1 minute of no input to go to sleep (doesnt apply when mode is 2 [setup])
 int timeout_tick;
+int loop_delay = 50; // How quickly the loop() runs at
 
 void shutdown(bool clean); // Clean determines if immediate or proper
 void restart(bool clean); // Cleanly restart or quickly restart
+void finish(bool clean); // Finish working and go to sleep
 
 // SD Card Management
 #define SD_CLOCK D3
@@ -135,23 +137,59 @@ void setup() {
     }
   }
 
-  if (wake) {
-    debug_message("Waking up");
-    if (mode == 1 || mode == 3) {
-      // Refreshing first no matter what
-      debug_message("Refreshing.");
+  if (wake && mode == 1) {
+    // Automatic wake, just update and sleep
+    // Update screen
 
-      if (mode == 3) {
-        // We actually woke up from the user
-      }
-      // We either automatically woke up or the user is done interacting with us, go back to sleep
-    } else if (mode == 2) {
-      // User turned on tablet for first time
-    }
+    // Go to sleep
+    finish(true);
+    // Code wont pass this comment normally
   }
 
+  if (!wake) {
+    finish(false); // the clean variable for finish is really for just if we need to write settings first or not
+  }
+}
+
+void loop() {
+  buttonHandling(); // Update button states each loop
+  // Likely going to be for screen navigation, but not just regular updates
+
+  if (wake) {
+    if (mode == 2) {
+      // Setup mode (user turned on tablet for first time)
+    } else
+    if (mode == 3) {
+      // Mode 1 will never be called here anymore, as it gets caught in setup
+      // Mode 3 means user has manually woke up the tablet
+    }
+  } else {
+    // Wake has been updated to false, meaning operation has finished
+    finish(true); // Save values in case they changed in the meantime
+  }
+
+  if (timeout_tick > timeout_delay) {
+    // Timeout reached
+    if (mode == 3) {
+      // Mode 3 is normal user wake up, so we actually want to sleep now
+      finish(true);
+    }
+    // Tablet wont turn off in mode 2 (setup)
+  }
+
+  delay(loop_delay);
+  timeout_tick += loop_delay;
+}
+
+void finish(bool clean) {
+  // code to turn off here (like going to sleep)
   debug_message("Going to sleep.");
-  // Sleep code here
+
+  if (clean) {
+    write_settings();
+  }
+
+  // Use DELAY pin on TPL5110
 }
 
 void debug_message(String message) {
@@ -159,12 +197,6 @@ void debug_message(String message) {
     Serial.println(message);
   }
 }
-
-// template<typename T, typename... Args>
-// void debug_message(T first, Args... args) {
-//   std::cout << first;
-//   debug_message(args...);
-// }
 
 bool held_button(float button, int offset, int num, int flag) {
   int heldFor = 0;
@@ -190,6 +222,9 @@ void shutdown(bool clean) {
     // switch screen to turned off screen
   }
   // update shutdown interval to negative value (indicates shutdown while retaining wait time)
+
+  // Call finish command to actually turn off
+  finish(true); // clean set to true to save settings before turning off
 }
 
 void restart(bool clean) {
@@ -199,7 +234,7 @@ void restart(bool clean) {
   esp_restart();
 }
 
-int buttonHandling(int flags) {
+int buttonHandling(int flags = 0) {
   int reading = analogRead(BUTTONS);
 
   debug_message(">button_val:" + String(reading));
