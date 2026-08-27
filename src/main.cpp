@@ -31,8 +31,11 @@ int buttonHandling(int flags);
 
 // Power Handling
 bool manual_wake;
-const int shutdownFlag = 3000; // 3 Seconds
+const int shutdown_flag = 3000; // 3 Seconds
+const int restart_flag = 2000; // 2 Seconds
 bool wake = false;
+int timeout_delay = 10000; // 1 minute of no input to go to sleep (doesnt apply when mode is 2 [setup])
+int timeout_tick;
 
 void shutdown(bool clean); // Clean determines if immediate or proper
 void restart(bool clean); // Cleanly restart or quickly restart
@@ -55,7 +58,7 @@ const int delay_interval = 500; // Time to wait per check interval
 int mode = 1; // 1: Standard, 2: Setup, 3: User (stays awake longer)
 
 bool held_button(float button, int offset, int num, int flag);
-void debug_message();
+void debug_message(String message);
 
 void setup() {
   if (DEBUG) {
@@ -78,7 +81,7 @@ void setup() {
 
   // reset button does nothing when in "shipping" state.
   if (rst_button || !shipping) {
-    bool held = held_button(button_SW5, button_offset_ctrl, 5, 2000); // Check if button was held for more than 2 seconds (2000ms)
+    bool held = held_button(button_SW5, button_offset_ctrl, 5, restart_flag); // Check if button was held for more than 2 seconds (2000ms)
     if (held) {
       restart(false); // Restart immediately
     } else {
@@ -87,7 +90,7 @@ void setup() {
   } else // force pwr_button check to run ONLY if this wasnt true, in case restart fails.
 
   if (pwr_button) {
-    bool held = held_button(button_SW6, button_offset_ctrl, 6, 3000); // Check if button was held for more than 3 seconds (3000ms)
+    bool held = held_button(button_SW6, button_offset_ctrl, 6, shutdown_flag); // Check if button was held for more than 3 seconds (3000ms)
     if (held) {
       if (standby) {
         debug_message("Shut down command recieved.");
@@ -132,23 +135,36 @@ void setup() {
     }
   }
 
-  if (!wake) {
-    debug_message("Not waking up.");
-    // sleep code
+  if (wake) {
+    debug_message("Waking up");
+    if (mode == 1 || mode == 3) {
+      // Refreshing first no matter what
+      debug_message("Refreshing.");
+
+      if (mode == 3) {
+        // We actually woke up from the user
+      }
+      // We either automatically woke up or the user is done interacting with us, go back to sleep
+    } else if (mode == 2) {
+      // User turned on tablet for first time
+    }
   }
+
+  debug_message("Going to sleep.");
+  // Sleep code here
 }
 
-void debug_message() {
+void debug_message(String message) {
   if (DEBUG) {
-    std::cout << '\n';
+    Serial.println(message);
   }
 }
 
-template<typename T, typename... Args>
-void debug_message(T first, Args... args) {
-  std::cout << first;
-  debug_message(args...);
-}
+// template<typename T, typename... Args>
+// void debug_message(T first, Args... args) {
+//   std::cout << first;
+//   debug_message(args...);
+// }
 
 bool held_button(float button, int offset, int num, int flag) {
   int heldFor = 0;
@@ -160,7 +176,7 @@ bool held_button(float button, int offset, int num, int flag) {
     checkReading(button, analogRead(BUTTONS), offset, num);
   }
 
-  debug_message("Button #", num, " held for ", heldFor, " seconds.");
+  debug_message("Button #" + String(num) + " held for " + String(heldFor) + " seconds.");
 
   if (heldFor > flag) {
     return true;
@@ -186,7 +202,7 @@ void restart(bool clean) {
 int buttonHandling(int flags) {
   int reading = analogRead(BUTTONS);
 
-  debug_message(">button_val:", String(reading));
+  debug_message(">button_val:" + String(reading));
 
   checkReading(button_resting, reading, button_offset, 0);
   checkReading(button_SW1, reading, button_offset_norm, 1);
@@ -203,6 +219,7 @@ int buttonHandling(int flags) {
       return -button_pressed_last;
     }
   }
+  return button_pressed;
 }
 
 bool checkReading(float target, int reading, int offset, int num) {
